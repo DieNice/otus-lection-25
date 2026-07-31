@@ -1,0 +1,195 @@
+x-common-variables: &common-variables
+  CONFIG_NAME: test
+  DATABASE_URI_TEST: postgresql+asyncpg://service:password@postgres-test:5432/user_test_db
+  DATABASE_ECHO_TEST: true
+  SECRET_KEY_TEST: 'super_secrey_key'
+
+
+x-postgres-configuration: &postgres-configuration
+  image: postgres:13-alpine
+  environment:
+    POSTGRES_USER: service
+    POSTGRES_PASSWORD: password
+    POSTGRES_DB: user_test_db
+  networks:
+    - backend_net
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready", "-d", "user_test_db"]
+    interval: 30s
+    timeout: 90s
+    retries: 10
+    start_period: 30s
+
+x-postgres-order-configuration: &postgres-order-configuration
+  image: postgres:13-alpine
+  environment:
+    POSTGRES_USER: service
+    POSTGRES_PASSWORD: password
+    POSTGRES_DB: order_db 
+  networks:
+    - backend_net
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready", "-d", "order_db"]
+    interval: 30s
+    timeout: 90s
+    retries: 10
+    start_period: 30s
+
+x-postgres-billing-configuration: &postgres-billing-configuration
+  image: postgres:13-alpine
+  environment:
+    POSTGRES_USER: service
+    POSTGRES_PASSWORD: password
+    POSTGRES_DB: billing_db 
+  networks:
+    - backend_net
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready", "-d", "billing_db"]
+    interval: 30s
+    timeout: 90s
+    retries: 10
+    start_period: 30s
+
+x-postgres-notification-configuration: &postgres-notification-configuration
+  image: postgres:13-alpine
+  environment:
+    POSTGRES_USER: service
+    POSTGRES_PASSWORD: password
+    POSTGRES_DB: notification_db 
+  networks:
+    - backend_net
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready", "-d", "notification_db"]
+    interval: 30s
+    timeout: 90s
+    retries: 10
+    start_period: 30s
+
+services:
+  auth:
+    build:
+      context: ./user-auth-service
+      dockerfile: Dockerfile
+      target: test 
+    command: uvicorn app:app --host 0.0.0.0
+    volumes:
+      - ..:/usr/src/tmp/pytest-report/
+      - ..:/usr/src/tmp/code-codequality-report/
+      - ..:/usr/src/tmp/mypy-report/
+    environment:
+      <<: *common-variables
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+    networks:
+      - backend_net
+    profiles: ["test"]
+  
+  auth-develop:
+    build:
+      context: ./user-auth-service
+      dockerfile: Dockerfile
+      target: test 
+    ports:
+     - 8004:8000
+    command: uvicorn app:app --host 0.0.0.0 --port=8000 --reload
+    environment:
+      <<: *common-variables
+    depends_on:
+      postgres-develop:
+        condition: service_healthy
+    networks:
+      - backend_net
+    profiles: ["develop"]
+
+  other-service:
+    build:
+      context: ./other-service
+      dockerfile: Dockerfile
+      target: test 
+    command: uvicorn app:app --host 0.0.0.0
+    volumes:
+      - ..:/usr/src/tmp/pytest-report/
+      - ..:/usr/src/tmp/code-codequality-report/
+      - ..:/usr/src/tmp/mypy-report/
+    environment:
+      <<: *common-variables
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+    networks:
+      - backend_net
+    profiles: ["test"]
+  
+  other-service-develop:
+    build:
+      context: ./other-service
+      dockerfile: Dockerfile
+      target: test 
+    ports:
+     - 8005:8000
+    command: uvicorn app:app --host 0.0.0.0 --port=8000 --reload
+    environment:
+      <<: *common-variables
+    depends_on:
+      postgres-develop:
+        condition: service_healthy
+    networks:
+      - backend_net
+    profiles: ["develop"]
+
+  postgres-test:
+    <<: *postgres-configuration
+    profiles: ["test"]
+
+  postgres-develop:
+    <<: *postgres-configuration
+    ports:
+      - 5432:5432
+    profiles: ["develop"]
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+
+  postgres-order-test:
+    <<: *postgres-order-configuration
+    profiles: ["test"]
+
+  postgres-order-develop:
+    <<: *postgres-order-configuration
+    ports:
+      - 5433:5432
+    profiles: ["develop"]
+    volumes:
+      - pg_data_order:/var/lib/postgresql/data
+  
+  postgres-billing-test:
+    <<: *postgres-billing-configuration
+    profiles: ["test"]
+
+  postgres-billing-develop:
+    <<: *postgres-billing-configuration
+    ports:
+      - 5434:5432
+    profiles: ["develop"]
+    volumes:
+      - pg_billing:/var/lib/postgresql/data
+
+  postgres-notification-test:
+    <<: *postgres-notification-configuration
+    profiles: ["test"]
+
+  postgres-notification-develop:
+    <<: *postgres-notification-configuration
+    ports:
+      - 5435:5432
+    profiles: ["develop"]
+    volumes:
+      - pg_notification:/var/lib/postgresql/data
+volumes:
+  pg_data:
+  pg_data_order:
+  pg_billing:
+  pg_notification:
+
+networks:
+  backend_net:
