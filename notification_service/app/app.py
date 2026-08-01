@@ -2,20 +2,20 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-from faststream import FastStream
-from faststream.kafka.fastapi import KafkaBroker, KafkaRouter
+from fastapi.middleware.cors import CORSMiddleware
+from faststream.kafka.fastapi import KafkaRouter
 from loguru import logger
 
-from .api import example_router, health_check_router
+from .api import health_check_router
 from .config import Config, config
 
 SUMMARY = """API для взаимодействия с Hello-world Docker"""
 
 
-broker = KafkaRouter(config.get_kafka_uri())
+router = KafkaRouter(config.get_kafka_uri())
 
 
-def init_app(config: Config) -> FastStream:
+def init_app(config: Config) -> FastAPI:
     """Метод инициализации приложения FastStream.
 
     Args:
@@ -28,7 +28,7 @@ def init_app(config: Config) -> FastStream:
     logger.add(**config.logger_conf.as_dict)
 
     @asynccontextmanager
-    async def app_lifespan(app: FastStream) -> AsyncGenerator[None]:
+    async def app_lifespan(app: FastAPI) -> AsyncGenerator[None]:
         """Метод управления жизненным циклом приложения.
 
         Args:
@@ -39,13 +39,10 @@ def init_app(config: Config) -> FastStream:
         """
         yield
 
-    app = FastStream(
-        broker,
-        lifespan=app_lifespan,
-    )
+    app = FastAPI(lifespan=app_lifespan)
 
     app.include_router(health_check_router)
-    app.include_router(example_router)
+    app.include_router(router)
 
     app.add_middleware(
         CORSMiddleware,

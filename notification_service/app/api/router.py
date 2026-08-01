@@ -1,10 +1,15 @@
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import Depends, HTTPException, Request
 from loguru import logger
+from sqlalchemy.ext.asyncio import AsyncSession
 
-example_router = APIRouter(prefix="/api/v1", tags=["auth"])
+from app.app import router
+from app.repo import create_notification, get_notifications_by_user
+
+from .deps import get_async_session
+from .schemas import NotificationCreate, NotificationListResponse, NotificationResponse
 
 
-@example_router.get("/protected")
+@router.get("/protected")
 async def protected_endpoint(request: Request):
     logger.info(request.headers)
     user_id = getattr(request.headers, "x-user-id", None)
@@ -22,35 +27,31 @@ async def protected_endpoint(request: Request):
     }
 
 
-@app.post("/notifications", response_model=NotificationResponse)
+@router.post("/notifications", response_model=NotificationResponse)
 async def create_notification_endpoint(
-    notification: NotificationCreate,
-    session: AsyncSession = Depends(get_session)
+    notification: NotificationCreate, session: AsyncSession = Depends(get_async_session)
 ):
     """Создание уведомления в БД"""
     db_notification = await create_notification(
-        session,
-        notification.email,
-        notification.subject,
-        notification.message
+        session, notification.email, notification.subject, notification.message
     )
-    
+
     return NotificationResponse(
         id=db_notification.id,
         email=db_notification.email,
         subject=db_notification.subject,
         message=db_notification.message,
-        created_at=db_notification.created_at
+        created_at=db_notification.created_at,
     )
 
-@app.get("/notifications", response_model=NotificationListResponse)
+
+@router.get("/notifications", response_model=NotificationListResponse)
 async def get_notifications_endpoint(
-    email: str,
-    session: AsyncSession = Depends(get_session)
+    email: str, session: AsyncSession = Depends(get_async_session)
 ):
     """Получение списка уведомлений по email"""
     notifications = await get_notifications_by_user(session, email)
-    
+
     return NotificationListResponse(
         notifications=[
             NotificationResponse(
@@ -58,7 +59,7 @@ async def get_notifications_endpoint(
                 email=n.email,
                 subject=n.subject,
                 message=n.message,
-                created_at=n.created_at
+                created_at=n.created_at,
             )
             for n in notifications
         ]
